@@ -1,11 +1,10 @@
-> **原创改版与联合署名：珺（Elowen） × 世如玉**  
-> **版权声明**：本项目文档、中文教程、宣传视觉与前端原创 UI 设计由 **珺（Elowen）× 世如玉** 联合制作。**未经作者明确许可，文档、教程与宣传图严禁任何形式的二传、二改、搬运、洗稿、引流或商业用途。**（开源代码部分遵循 MIT 协议，使用或二次开发须保留原作者及上游项目署名。）
+> **联合整理与改造署名：珺（Elowen） × 世如玉**  
+> **致谢与借鉴说明**：本项目后端基于 MIT 开源项目 [MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp) 增强改造；Aru 本地插件 `timesense-mihealth.aru.json` 的时间感结构与“新睡眠只推送一次”机制**借鉴自 Aru 社区 沈屿 & 宁宁《时间感教程》**，经我们适配对接小米健康云接口。  
+> **版权声明**：本项目新增的中文教程文档、宣传视觉与前端原创 Bento UI 设计由 **珺（Elowen）× 世如玉** 联合制作，**未经许可严禁对文档、教程及宣传图进行二传、二改、洗稿搬运或商用**（代码部分遵循 MIT 协议，须保留原作者及上游署名）。
 
 # Mi Pulse · 小米运动健康 MCP 私人看板 + Aru 时间感插件
 
 > 把你的小米手环 / 手表云端数据（单次心率、睡眠分期与 HRV、压力、血氧、步数、生理周期）同步到自己的服务器，**自带原创双色 Bento 网页看板 + 15 个标准 MCP 工具 + Aru 本地时间感体征插件**，轻松接入 **Aru / Claude / Cursor / Meta Muse** 等 AI 客户端。
-
-基于开源项目 [MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp)（MIT 协议）增强改版。
 
 ---
 
@@ -18,7 +17,7 @@
    - **今日概览**：最新单次心率、近 24h/今日心率曲线（含均值虚线与峰谷统计）、睡眠结构横向时间轴 + HRV、生理周期圆环进度、四段压力分布、每日活动与 SpO2 血氧。
    - **七日回顾**：周一至周日日历切换，逐日查看心率明细与近 7 日睡眠柱状图。
 4. **15 个只读 + 按需刷新 MCP 工具**：让 AI 真正看到你的**单次实时心率与峰值**（突破苹果健康摘要仅看日均值的限制）。
-5. **自带 Aru「时间感 + 小米体征」本地插件**：无需额外配置 iPhone 快捷指令或另起端口，服务端内置 `/api/vitals/latest` 与 `/api/vitals/seen`，每轮对话无感附带时间间隔、纪念日天数、最新单次心率/压力与**“新睡眠只推送一次”**提醒。
+5. **适配 Aru「时间感 + 小米体征」本地插件**（思路借鉴自 **沈屿 & 宁宁《时间感教程》**）：无需额外配置 iPhone 快捷指令或另起端口，服务端内置 `/api/vitals/latest` 与 `/api/vitals/seen`，每轮对话无感附带时间间隔、纪念日天数、最新单次心率/压力与**“新睡眠只推送一次”**提醒。
 
 ---
 
@@ -122,7 +121,7 @@ docker compose exec mi-health mi-health key create --label timesense --scopes re
 
 ## ⏱️ 进阶：接入 Aru「时间感 + 小米体征」无感插件
 
-想让 AI 不用你开口问，每轮对话自动附带一行精简字条（说话间隔 + 纪念日天数 + 最新心率/峰值/压力/经期 + **新睡眠只推一次**），直接用本仓库自带的 `aru-plugin/timesense-mihealth.aru.json` 即可：
+> 本插件的时间感 hook 结构与“新睡眠只推送一次”机制**借鉴自 沈屿 & 宁宁《时间感教程》**，在此特别致谢原作者！本版将其数据源改接为小米健康云接口，省去了配置 iPhone 快捷指令与独立端口的步骤。
 
 1. 下载仓库里的 `aru-plugin/timesense-mihealth.aru.json`。
 2. 用文本编辑器打开，把 `script` 开头三个变量改成你自己的：
@@ -142,8 +141,6 @@ docker compose exec mi-health mi-health key create --label timesense --scopes re
 😴 新同步上来的睡眠（只给这一次）：12-20 18:37 睡着 → 19:49 醒，实际睡了 1小时12分
 ```
 
-> **小贴士**：接口 `/api/vitals/seen` 会在你发言读取一次新睡眠后自动标为已读，下一条消息不会重复刷屏；等到有新一觉同步上来时才会再次提醒一次。
-
 ---
 
 ## 🔒 安全与免责声明
@@ -154,7 +151,7 @@ docker compose exec mi-health mi-health key create --label timesense --scopes re
 
 ## 致谢与协议
 
-- 联合出品与中文增强：**珺（Elowen） × 世如玉**
-- 上游项目：[MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp) / [lyizhuo/mi-health-mcp](https://github.com/lyizhuo/mi-health-mcp) / [kubulashvili/mi-fitness-mcp](https://github.com/kubulashvili/mi-fitness-mcp)
-- 时间感插件思路致谢：Aru 社区「时间感 context.prepare hook」与一次性睡眠已读设计
-- 开源代码遵循 **MIT** 协议；本文档、教程与宣传图未经作者许可严禁二传、二改、洗稿搬运及商用。
+- 联合整理、UI 设计与小米适配：**珺（Elowen） × 世如玉**
+- 时间感插件结构与一次性睡眠已读机制借鉴致谢：**沈屿 & 宁宁《时间感教程》**
+- 底层开源项目致谢：[MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp) / [lyizhuo/mi-health-mcp](https://github.com/lyizhuo/mi-health-mcp) / [kubulashvili/mi-fitness-mcp](https://github.com/kubulashvili/mi-fitness-mcp)
+- 代码遵循 **MIT** 协议；本文档、教程与宣传图未经作者许可严禁二传、二改、洗稿搬运及商用。
