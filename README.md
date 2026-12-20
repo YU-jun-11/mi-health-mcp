@@ -1,3 +1,6 @@
+> **原创改版与联合署名：珺（Elowen） × 世如玉**  
+> **版权声明**：本项目文档、中文教程、宣传视觉与前端原创 UI 设计由 **珺（Elowen）× 世如玉** 联合制作。**未经作者明确许可，文档、教程与宣传图严禁任何形式的二传、二改、搬运、洗稿、引流或商业用途。**（开源代码部分遵循 MIT 协议，使用或二次开发须保留原作者及上游项目署名。）
+
 # Mi Pulse · 小米运动健康 MCP 私人看板 + Aru 时间感插件
 
 > 把你的小米手环 / 手表云端数据（单次心率、睡眠分期与 HRV、压力、血氧、步数、生理周期）同步到自己的服务器，**自带原创双色 Bento 网页看板 + 15 个标准 MCP 工具 + Aru 本地时间感体征插件**，轻松接入 **Aru / Claude / Cursor / Meta Muse** 等 AI 客户端。
@@ -151,6 +154,7 @@ docker compose exec mi-health mi-health key create --label timesense --scopes re
 
 ## 致谢与协议
 
+- 联合出品与中文增强：**珺（Elowen） × 世如玉**
 - 上游项目：[MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp) / [lyizhuo/mi-health-mcp](https://github.com/lyizhuo/mi-health-mcp) / [kubulashvili/mi-fitness-mcp](https://github.com/kubulashvili/mi-fitness-mcp)
 - 时间感插件思路致谢：Aru 社区「时间感 context.prepare hook」与一次性睡眠已读设计
-- License: **MIT**
+- 开源代码遵循 **MIT** 协议；本文档、教程与宣传图未经作者许可严禁二传、二改、洗稿搬运及商用。
