@@ -18,17 +18,24 @@ export type SummaryRow = {
   active_kcal: number;
 };
 
+export type SleepStageItem = {
+  stage: "deep" | "light" | "rem" | "awake" | string;
+  minutes: number;
+};
+
 export type SleepRow = {
   sleep_id: string;
   start_at: string;
   end_at: string;
   duration_minutes: number;
   time_asleep_minutes: number;
+  time_awake_minutes?: number;
   avg_hrv_ms: number | null;
   hrv_median_ms: number | null;
   hrv_min_ms: number | null;
   hrv_max_ms: number | null;
   is_nap: number;
+  stages?: SleepStageItem[];
 };
 
 export type Sample = {
@@ -36,6 +43,7 @@ export type Sample = {
   bpm?: number;
   spo2_pct?: number;
   stress_score?: number;
+  level?: string;
 };
 
 export type KeyRow = {
@@ -76,3 +84,32 @@ export type SyncJob = {
 
 export type AuthData = { authenticated: boolean; csrf_token: string | null };
 export type CreatedKey = { token: string; prefix: string; label: string | null; scopes: string[] };
+
+export type CycleRecord = {
+  start_date: string;
+  end_date: string | null;
+  duration_days: number | null;
+};
+
+export type MenstruationPrediction = {
+  day_in_cycle: number;
+  in_period: boolean;
+  phase: string;
+  phase_en: string;
+  tip: string;
+  next_start_date: string;
+  days_until_next: number;
+  ovulation_date: string;
+  fertile_window: [string, string];
+  progress_pct: number;
+};
+
+export type MenstruationData = {
+  has_data: boolean;
+  today?: string;
+  cycle_days: number;
+  period_days: number;
+  cycles: CycleRecord[];
+  latest: CycleRecord | null;
+  prediction: MenstruationPrediction | null;
+};
