@@ -19,6 +19,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from mi_health.api.admin import router as admin_router
 from mi_health.api.auth import (
     MCPAuthMiddleware,
+    authenticate,
+    extract_token,
     require_read_access,
     require_sync_access,
 )
@@ -27,6 +29,7 @@ from mi_health.credentials import CredentialStore
 from mi_health.db import Database
 from mi_health.menstruation import get_menstruation, save_cycle_config, sync_menstruation
 from mi_health.services import NotConfiguredError, QueryService
+from mi_health.vitals_brief import build_vitals_brief
 
 logger = logging.getLogger(__name__)
 
@@ -214,6 +217,24 @@ def create_app(settings: Settings, db: Database, store: CredentialStore, mcp=Non
     async def menstruation_config(body: CycleConfigRequest, _: Any = SyncAuthDep) -> dict[str, Any]:
         save_cycle_config(db, body.cycle_days, body.period_days)
         return await get_menstruation(db, store, force_refresh=False)
+
+    def _verify_vitals_key(request: Request, k: str | None) -> None:
+        if request.session.get("admin"):
+            return
+        token = k or extract_token({hk.encode(): hv.encode() for hk, hv in request.headers.items()})
+        ctx = authenticate(db, token) if token else None
+        if not ctx or "read" not in ctx.scopes:
+            raise HTTPException(status_code=401, detail="unauthorized")
+
+    @app.get("/api/vitals/latest")
+    def vitals_latest(request: Request, k: str | None = Query(None)) -> dict[str, Any]:
+        _verify_vitals_key(request, k)
+        return build_vitals_brief(service, db, store, mark_seen=False)
+
+    @app.get("/api/vitals/seen")
+    def vitals_seen(request: Request, k: str | None = Query(None)) -> dict[str, Any]:
+        _verify_vitals_key(request, k)
+        return build_vitals_brief(service, db, store, mark_seen=True)
 
     @app.get("/api/coverage")
     def coverage(_: Any = ReadAuthDep) -> dict[str, Any]:
