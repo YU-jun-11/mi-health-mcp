@@ -1,143 +1,128 @@
-# mi-health-mcp
+# Mi Pulse · 小米运动健康 MCP 私人看板
 
-Maintained by MarceloJesse, based on [lyizhuo/mi-health-mcp](https://github.com/lyizhuo/mi-health-mcp)
-at commit `a833bc2630dfbe09ace4a320ccb3a1818532ef6a`, with security hardening.
-The original MIT license and attribution are preserved. See [SECURITY.md](SECURITY.md)
-for network boundaries and remaining limitations.
+> 把你的小米手环 / 手表云端数据（单次心率、睡眠分期与 HRV、压力、血氧、步数、生理周期）同步到自己的服务器，**自带原创双色 Bento 网页看板 + 15 个标准 MCP 工具**，轻松接入 **Aru / Claude / Cursor / Meta Muse** 等 AI 客户端。
 
-Local-first Xiaomi health data hub for agents: **REST + MCP + scheduled sync**.
+基于开源项目 [MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp)（MIT 协议）增强改版。
 
-This is a clean rebuild of the ideas from the community `mi-fitness-mcp` projects. It is not
-affiliated with Xiaomi. It reads **your own** health data from the Xiaomi cloud and stores it in a
-local SQLite database for analysis by agents.
+---
 
-> Status: data plane + admin UI implemented. REST/MCP serve the same query layer; the React admin
-> console covers login, overview, charts, keys, sync status and QR login.
+## ✨ 本版核心增强
 
-## What it does
+1. **小米账号密码直登 + 三重授权方式**：原版仅支持扫码，现已支持网页端**账号密码直接登录**（含安全验证跳转）、**手机一键跳转/扫码**、以及**手动填写 userId + passToken**；并修复海外服务器（如东京/新加坡 VPS）长轮询域名被拦截的问题。
+2. **新增生理周期同步与预测**：直接读取小米运动健康云端 `menstruation` 经期记录，自动计算当前周期阶段、距离下次经期倒计时与预计排卵日，并提供全新 MCP 工具 `query_menstruation`。
+3. **100% 原创双色 Bento 健康看板**：
+   - 支持**日间燕麦白 / 暗夜深炭灰**一键切换（夜间自动护眼）。
+   - **今日概览**：最新单次心率、近 24h/今日心率曲线（含均值虚线与峰谷统计）、睡眠结构横向时间轴 + HRV、生理周期圆环进度、四段压力分布、每日活动与 SpO2 血氧。
+   - **七日回顾**：周一至周日日历切换，逐日查看心率明细与近 7 日睡眠柱状图。
+   - **设备与同步**：可视化管理小米账号、一键拉取最新数据与签发/吊销 MCP API Key。
+4. **15 个只读 + 按需刷新 MCP 工具**：让 AI 真正看到你的**单次实时心率与峰值**（突破苹果健康摘要仅看日均值的限制）。
 
-- Syncs Xiaomi Mi Fitness cloud data on a schedule (steps/HR/SpO2/stress/sleep every 30 minutes,
-  workouts/body every 12 hours by default).
-- Stores data in SQLite with WAL and batched transactions.
-- Serves the same query layer through:
-  - REST `/api/*`
-  - MCP Streamable HTTP `/mcp`
-- Returns freshness metadata (`data_as_of`, `last_synced_at`, `stale`) with every response.
-- Uses read-only agent API keys (optional `sync` scope); admin operations are separate.
+---
 
-## Architecture
+## 🚀 5 分钟 Docker 部署指南（小白友好）
 
-```text
-Internet
-  -> reverse proxy / TLS
-  -> 127.0.0.1:8330
-      FastAPI (REST / SPA / MCP)
-      worker  (scheduler + backfill + sync)
-      SQLite WAL (/data)
-```
+### 准备工作
+- 一台 Linux 云服务器（1核2G 以上即可，已安装 Docker & Docker Compose）
+- 一个指向你服务器的 HTTPS 域名（推荐搭配 Cloudflare Tunnel 或 Nginx / Caddy 反代）
+- 你的小米手环/手表正常绑定在「小米运动健康」App 并开启云同步
 
-The API and worker are separate processes in the same container. The API never performs a Xiaomi
-sync, so a slow RC4/JSON/SQLite batch cannot block agent queries.
-
-## Quick start
+### 第一步：拉取代码并构建镜像
 
 ```bash
-python -m venv .venv
-. .venv/bin/activate
-pip install -e '.[dev]'
-
-# 1. Generate a master key for encrypted credentials
-python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
-export MI_HEALTH_MASTER_KEY='...'
-
-# 2. Admin login + session secret (hash is Argon2id; prompt is interactive)
-export MI_HEALTH_ADMIN_PASSWORD_HASH="$(mi-health admin hash-password)"
-export MI_HEALTH_SESSION_SECRET="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-
-# 3. Store your Xiaomi userId/passToken, or use the admin UI QR login
-mi-health set-credentials --user-id "<userId>" --pass-token "<passToken>" --region cn
-
-# 4. Create a read-only agent key (shown once)
-mi-health key create --label agent --scopes read
-
-# 5. Run API and worker (separate processes)
-mi-health serve-api --host 127.0.0.1 --port 8330
-mi-health serve-worker
+git clone https://github.com/YU-jun-11/mi-health-mcp.git /opt/mi-health-mcp
+cd /opt/mi-health-mcp
+cp docker-compose.example.yml docker-compose.yml
+docker compose build
 ```
 
-Open `http://127.0.0.1:8330/` for the admin console. It uses a session cookie, not an agent API key.
-The bottom of the overview shows whether data is stale; use **同步** for an on-demand refresh and
-**扫码登录** to authorize Xiaomi.
+### 第二步：一键生成配置文件 `mi-health.env`
 
-MCP client URL: `http://127.0.0.1:8330/mcp/` with `Authorization: Bearer mhk_...` (the mounted Streamable HTTP endpoint redirects `/mcp` to `/mcp/`).
-
-Frontend development/build:
+把下面的 `你的后台管理密码` 和 `health.yourdomain.com` 换成你自己的，直接运行：
 
 ```bash
-cd web
-bun install
-bun run typecheck
-bun run build          # -> web/dist
-# run the API with the built UI
-MI_HEALTH_WEB_DIR=web/dist mi-health serve-api --host 127.0.0.1 --port 8330
+python3 - <<"PY"
+import secrets, subprocess, os
+
+ADMIN_PASSWORD = "你的后台管理密码"      # 改成你自己的登录密码
+PUBLIC_DOMAIN  = "health.yourdomain.com"  # 改成你的实际域名
+
+out = subprocess.check_output([
+    "docker", "run", "--rm", "--entrypoint", "python",
+    "mi-health-mcp-mi-health:latest", "-c",
+    f"from cryptography.fernet import Fernet; from argon2 import PasswordHasher; print(Fernet.generate_key().decode()); print(PasswordHasher().hash({ADMIN_PASSWORD!r}))"
+], text=True).strip().splitlines()
+
+env_text = f"""MI_HEALTH_MASTER_KEY={out[0]}
+MI_HEALTH_ADMIN_PASSWORD_HASH={out[1]}
+MI_HEALTH_SESSION_SECRET={secrets.token_urlsafe(32)}
+MI_HEALTH_HTTPS_ONLY=1
+MI_HEALTH_REGION=cn
+MI_HEALTH_ALLOWED_HOSTS={PUBLIC_DOMAIN},127.0.0.1,127.0.0.1:*
+MI_HEALTH_SYNC_HIGH_INTERVAL=1800
+MI_HEALTH_SYNC_OTHER_INTERVAL=43200
+MI_HEALTH_BACKFILL_DAYS=90
+MI_HEALTH_RAW_RETENTION_DAYS=180
+"""
+with open("/opt/mi-health-mcp/mi-health.env", "w") as f:
+    f.write(env_text)
+os.chmod("/opt/mi-health-mcp/mi-health.env", 0o600)
+print("✅ mi-health.env 生成成功")
+PY
 ```
-REST example:
+
+> **注意**：`docker-compose.yml` 已配置 `format: raw` 读取 `mi-health.env`，避免 Argon2 密码哈希里的 `$` 符号被 Docker Compose 误解析。
+
+### 第三步：启动服务 & 创建 MCP Token
 
 ```bash
-curl 'http://127.0.0.1:8330/api/summary?start_date=2026-11-01&end_date=2026-11-03' \
-  -H 'Authorization: Bearer mhk_...'
+cd /opt/mi-health-mcp
+docker compose up -d
+
+# 创建给 AI 使用的专属 Token（只会显示一次，请妥善保存！）
+docker compose exec mi-health mi-health key create --label aru --scopes read,sync
 ```
 
-## Docker
+复制输出的 `mhk_...` 字符串。
 
-```bash
-cp .env.example .env          # set MI_HEALTH_MASTER_KEY and MI_HEALTH_ALLOWED_HOSTS
-docker compose -f docker-compose.example.yml up -d --build
-mi-health key create --label agent --scopes read   # from inside the container or the CLI
-```
+### 第四步：配置 HTTPS 域名反代
 
-The example binds `127.0.0.1:8330` on the host; expose it through a TLS reverse proxy and set
-`MI_HEALTH_ALLOWED_HOSTS` to the public host, otherwise MCP's DNS-rebinding protection rejects the
-Host header. Set `MI_HEALTH_HTTPS_ONLY=1` so the session cookie gets the Secure flag.
+服务默认仅监听本机 `127.0.0.1:8330`，用 Cloudflare Tunnel 或 Nginx/Caddy 将你的域名转发到 `http://127.0.0.1:8330` 即可。
 
-## Data notes
+### 第五步：打开网页登录小米账号
 
-- **Sleep HRV is aggregate-only.** Xiaomi's `sleep` payload exposes `avg_hrv`, `min_hrv`,
-  `max_hrv`, `hrv_median`, `hrv_std`, quantiles, baseline min/max and an analysis timestamp; there
-  is no public time-series HRV endpoint in the old cloud API.
-- The cloud is the source of truth. The local DB is a cache; the UI/API report both
-  `data_as_of` (cloud record time) and `last_synced_at` (local sync time).
-- This project only reads your own data. It is not a Xiaomi-official product.
+1. 浏览器访问 `https://health.yourdomain.com/`，输入刚才设置的管理员密码。
+2. 进入 **「设备与同步」→「登录 / 切换小米账号」**，直接输入小米手机号和密码登录（若触发安全验证，点页面内的验证链接确认后再点一次登录即可）。
+3. 点击 **「立即拉取最新数据」**，几秒后切回 **「今日概览」** 就能看到完整的心率、睡眠、压力和生理周期看板啦！
 
-## Upstream references and credits
+---
 
-This project would not exist without the community's reverse-engineering work. It does not copy
-their data or credentials; protocol behavior is reimplemented/adapted with attribution.
+## 🤖 接入 Aru（及其他 MCP 客户端）
 
-- [kubulashvili/mi-fitness-mcp](https://github.com/kubulashvili/mi-fitness-mcp) — original MCP
-  server and Xiaomi cloud adapter (MIT), which this project's protocol layer is adapted from.
-- [HUAYUE1024/mi-fitness-mcp-cn](https://github.com/HUAYUE1024/mi-fitness-mcp-cn) —
-  China-region fork, QR login and data-field work (MIT).
-- [kevinkwee/Mi-Fitness-Sync](https://github.com/kevinkwee/Mi-Fitness-Sync) — decompiled auth/FDS
-  notes and Python client (MIT).
-- [Jenwein/mifit](https://github.com/Jenwein/mifit) — protocol/field notes and probes.
-- [ilyasaftr/better-mi-fitness-sync](https://github.com/ilyasaftr/better-mi-fitness-sync) —
-  sleep HRV field semantics/units (Kotlin client).
-- [AlexxIT/SmartScaleConnect](https://github.com/AlexxIT/SmartScaleConnect) —
-  Go Xiaomi signed-request reference.
-- [motor-screwdriver/advx2026-project](https://github.com/motor-screwdriver/advx2026-project) —
-  Go MiFitness login/RC4/sleep client reference.
+在 Aru 的 MCP 设置中新增一个 **Streamable HTTP** 服务：
 
-No Xiaomi code or assets are included. The protocol is unofficial and may break.
+| 配置项 | 填写内容 |
+| --- | --- |
+| **名称** | 小米健康 |
+| **传输方式** | `streamable-http` |
+| **Endpoint URL** | `https://health.yourdomain.com/mcp/`（注意末尾斜杠） |
+| **鉴权 Header 名称** | `X-API-Key` |
+| **鉴权 Header 值** | `mhk_你刚才生成的完整Token`（不要多填空格或标点） |
 
-## Security
+连接成功后，你的 AI 将拥有 **15 个健康工具**：
+- `query_heart_rate`：精确到单次采样时间点的心率明细与峰值
+- `query_sleep`：夜间/小睡分期时长与整晚 HRV
+- `query_menstruation`：生理周期记录、当前阶段与下次经期倒计时
+- `query_stress` / `query_spo2` / `query_workouts` / `get_daily_summary` / `sync_data` 等
 
-- Never commit `.env`, `MI_HEALTH_MASTER_KEY`, API keys, or `passToken`.
-- `passToken` is encrypted at rest with a master key from the environment.
-- API keys are stored as hashes and shown only once.
-- Bind the app to `127.0.0.1` and expose it through a TLS reverse proxy.
-- Read the [requirements](docs/REQUIREMENTS.md) for the agreed threat model.
+---
 
-## License
+## 🔒 安全与免责声明
 
-MIT. See [LICENSE](LICENSE).
+- **单人自托管专用**：本项目仅用于同步与查看你自己的小米账号数据，**切勿把部署后的后台域名或 Token 公开给他人共用**。
+- `passToken` 使用环境变量中的 Fernet 主密钥加密存放在本地 SQLite，API Key 仅存哈希值。
+- 本项目为非官方开源工具，与小米官方无关；所有健康数据仅供参考，不构成医疗建议。
+
+## 致谢与协议
+
+- 上游项目：[MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp) / [lyizhuo/mi-health-mcp](https://github.com/lyizhuo/mi-health-mcp) / [kubulashvili/mi-fitness-mcp](https://github.com/kubulashvili/mi-fitness-mcp)
+- License: **MIT**
