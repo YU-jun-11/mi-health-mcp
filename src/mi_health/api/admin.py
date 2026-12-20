@@ -1,7 +1,8 @@
-"""Admin session, API-key management, and Xiaomi QR login."""
+"""Admin session, API-key management, and Xiaomi login."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 import time
@@ -36,6 +37,18 @@ class LoginRequest(BaseModel):
 class CreateKeyRequest(BaseModel):
     label: str | None = None
     scopes: list[str] | str = "read"
+
+
+class XiaomiPasswordLoginRequest(BaseModel):
+    account: str
+    password: str
+    region: str = "cn"
+
+
+class XiaomiManualCredsRequest(BaseModel):
+    user_id: str
+    pass_token: str
+    region: str = "cn"
 
 
 def _store(request: Request):
@@ -225,3 +238,87 @@ async def qr_poll(token: str, request: Request) -> dict[str, Any]:
     sess["status"] = "confirmed"
     sess["user_id"] = user_id
     return {"status": "ok", "data": {"status": "confirmed", "user_id": user_id}}
+
+
+@router.post("/api/auth/xiaomi/login")
+async def xiaomi_password_login(body: XiaomiPasswordLoginRequest, request: Request) -> dict[str, Any]:
+    session = _verify_admin(request)
+    _require_csrf(request, session)
+    try:
+        validate_region(body.region)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Unsupported Xiaomi region") from exc
+    account = body.account.strip()
+    password = body.password
+    if not account or not password:
+        raise HTTPException(status_code=400, detail="请填写小米账号和密码")
+    device_id = "wb_" + uuid.uuid4().hex[:16]
+    headers = {
+        "User-Agent": "APP/com.xiaomi.mihome APPV/6.0.103 iosPassportSDK/3.9.0 iOS/14.4 miHSTS",
+        "Cookie": f"sdkVersion=3.9; deviceId={device_id}",
+    }
+    try:
+        async with httpx.AsyncClient(follow_redirects=False, timeout=20, trust_env=False, headers=headers) as client:
+            r1 = await client.get(
+                "https://account.xiaomi.com/pass/serviceLogin",
+                params={"sid": "miothealth", "_json": "true"},
+            )
+            r1.raise_for_status()
+            d1 = _parse_login_payload(r1.text)
+            pw_hash = hashlib.md5(password.encode("utf-8")).hexdigest().upper()
+            form = {
+                "_json": "true",
+                "qs": d1.get("qs", "%3Fsid%3Dmiothealth%26_json%3Dtrue"),
+                "sid": d1.get("sid", "miothealth"),
+                "_sign": d1.get("_sign", ""),
+                "callback": d1.get("callback", "https://sts-hlth.io.mi.com/healthapp/sts"),
+                "user": account,
+                "hash": pw_hash,
+                "serviceParam": d1.get("serviceParam", ""),
+            }
+            r2 = await client.post(
+                "https://account.xiaomi.com/pass/serviceLoginAuth2",
+                data=form,
+            )
+            r2.raise_for_status()
+            d2 = _parse_login_payload(r2.text)
+    except (httpx.HTTPError, json.JSONDecodeError, ValueError) as exc:
+        raise HTTPException(status_code=502, detail=f"小米登录接口异常：{safe_error(exc)}") from exc
+
+    if d2.get("userId") and d2.get("passToken"):
+        user_id = str(d2["userId"])
+        _store(request).set(user_id, str(d2["passToken"]), body.region or "cn")
+        return {
+            "status": "ok",
+            "data": {"status": "confirmed", "user_id": user_id},
+        }
+
+    if d2.get("notificationUrl"):
+        return {
+            "status": "ok",
+            "data": {
+                "status": "verify_required",
+                "notification_url": d2["notificationUrl"],
+                "message": "小米触发了安全验证，点下方链接完成验证后再点一次登录即可；或切到「一键跳转登录」。",
+            },
+        }
+
+    code_val = d2.get("code")
+    desc = d2.get("desc") or d2.get("description") or f"code={code_val}"
+    raise HTTPException(status_code=400, detail=f"小米登录未通过：{desc}")
+
+
+@router.post("/api/auth/xiaomi/credentials")
+async def xiaomi_manual_creds(body: XiaomiManualCredsRequest, request: Request) -> dict[str, Any]:
+    session = _verify_admin(request)
+    _require_csrf(request, session)
+    try:
+        validate_region(body.region)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Unsupported Xiaomi region") from exc
+    uid = body.user_id.strip()
+    pt = body.pass_token.strip()
+    if not uid or not pt:
+        raise HTTPException(status_code=400, detail="请填写 userId 和 passToken")
+    _store(request).set(uid, pt, body.region or "cn")
+    return {"status": "ok", "data": {"status": "confirmed", "user_id": uid}}

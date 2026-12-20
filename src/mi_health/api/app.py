@@ -25,6 +25,7 @@ from mi_health.api.auth import (
 from mi_health.config import Settings
 from mi_health.credentials import CredentialStore
 from mi_health.db import Database
+from mi_health.menstruation import get_menstruation, save_cycle_config, sync_menstruation
 from mi_health.services import NotConfiguredError, QueryService
 
 logger = logging.getLogger(__name__)
@@ -193,6 +194,26 @@ def create_app(settings: Settings, db: Database, store: CredentialStore, mcp=Non
         _: Any = ReadAuthDep,
     ) -> dict[str, Any]:
         return service.abnormal_heart_beat(start_date, end_date)
+
+    class CycleConfigRequest(BaseModel):
+        cycle_days: int = 28
+        period_days: int = 5
+
+    @app.get("/api/menstruation")
+    async def menstruation(
+        refresh: bool = Query(False),
+        _: Any = ReadAuthDep,
+    ) -> dict[str, Any]:
+        return await get_menstruation(db, store, force_refresh=refresh)
+
+    @app.post("/api/menstruation/sync")
+    async def menstruation_sync(_: Any = SyncAuthDep) -> dict[str, Any]:
+        return await sync_menstruation(db, store)
+
+    @app.post("/api/menstruation/config")
+    async def menstruation_config(body: CycleConfigRequest, _: Any = SyncAuthDep) -> dict[str, Any]:
+        save_cycle_config(db, body.cycle_days, body.period_days)
+        return await get_menstruation(db, store, force_refresh=False)
 
     @app.get("/api/coverage")
     def coverage(_: Any = ReadAuthDep) -> dict[str, Any]:

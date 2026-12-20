@@ -1,14 +1,15 @@
 services:
   mi-health:
-    image: ghcr.io/lyizhuo/mi-health-mcp:latest
     build: .
     container_name: mi-health
     ports:
-      # Bind to loopback only; the reverse proxy is the public entrypoint.
+      # Bind to loopback only; expose via reverse proxy or Cloudflare Tunnel.
       - "127.0.0.1:8330:8330"
     volumes:
       - mi-health-data:/data
-    env_file: .env
+    env_file:
+      - path: mi-health.env
+        format: raw
     restart: unless-stopped
 
 volumes:

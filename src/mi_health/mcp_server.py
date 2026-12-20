@@ -8,6 +8,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 
 from mi_health.api.auth import require_current_scope
+from mi_health.menstruation import get_menstruation
 from mi_health.services import QueryService
 
 
@@ -16,7 +17,7 @@ def create_mcp(service: QueryService, allowed_hosts: list[str] | None = None) ->
         "mi-health",
         instructions=(
             "Read-only Xiaomi health data (steps, heart rate, sleep/HRV, workouts, body, "
-            "SpO2, stress). Every response includes data_as_of, last_synced_at, and stale. "
+            "SpO2, stress, menstruation). Every response includes data_as_of, last_synced_at, and stale. "
             "Use sync_data only when you need a forced refresh."
         ),
         streamable_http_path="/",
@@ -104,6 +105,12 @@ def create_mcp(service: QueryService, allowed_hosts: list[str] | None = None) ->
         return service.abnormal_heart_beat(start_date, end_date)
 
     @mcp.tool()
+    async def query_menstruation(refresh: bool = False) -> dict[str, Any]:
+        """Return Xiaomi Mi Fitness menstruation records, cycle phase, and next period countdown."""
+        require_current_scope("read")
+        return await get_menstruation(service.db, service.store, force_refresh=refresh)
+
+    @mcp.tool()
     def get_data_coverage() -> dict[str, Any]:
         """Local data coverage per data type (first/last timestamp, row count)."""
         require_current_scope("read")
@@ -117,7 +124,6 @@ def create_mcp(service: QueryService, allowed_hosts: list[str] | None = None) ->
         force: bool = False,
     ) -> dict[str, Any]:
         """Enqueue a sync job. Requires an API key with the `sync` scope."""
-        require_current_scope("sync")
         require_current_scope("sync")
         return service.enqueue_sync(data_types, start_date, end_date, force)
 

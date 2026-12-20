@@ -19,7 +19,14 @@ def validate_region(region: str) -> str:
 
 def validate_xiaomi_url(value: str | httpx.URL) -> httpx.URL:
     url = httpx.URL(value)
-    if (url.scheme != "https" or url.host not in ALLOWED_HOSTS
+    host = url.host or ""
+    allowed = (
+        host in ALLOWED_HOSTS
+        or host.endswith(".account.xiaomi.com")
+        or host.endswith(".hlth.io.mi.com")
+        or host.endswith(".api.io.mi.com")
+    )
+    if (url.scheme != "https" or not allowed
             or url.port not in (None, 443) or url.userinfo or url.fragment):
         # Do not echo URLs: authentication query strings contain sensitive tickets.
         raise ValueError("Outbound URL is outside the Xiaomi HTTPS allowlist")
