@@ -17,6 +17,7 @@
    - 支持**日间燕麦白 / 暗夜深炭灰**一键切换（夜间自动护眼）。
    - **今日概览**：最新单次心率、近 24h/今日心率曲线（含均值虚线与峰谷统计）、睡眠结构横向时间轴 + HRV、生理周期圆环进度、四段压力分布、每日活动与 SpO2 血氧。
    - **七日回顾**：周一至周日日历切换，逐日查看心率明细与近 7 日睡眠柱状图。
+5. **可适配灵犀老师「看门狗」数据联动**：如果你同台服务器已搭建灵犀老师的看门狗，只需把看门狗数据目录只读挂载进容器，就能将原本快捷指令推给看门狗的**手机电量、地理打卡、今日切屏次数与近期 App 轨迹**一并汇总到本服务的 `/api/vitals` 接口里，不用再重复折腾。
 
 ---
 
@@ -115,13 +116,19 @@ docker compose exec mi-health mi-health key create --label aru --scopes read,syn
 
 ---
 
-## 🔗 进阶联动指路：Aru「时间感」Hook（无感体征小字条）
+## 🔗 进阶联动指路
 
-本仓库专注负责**免快捷指令、从小米云端直接提取手环数据与 MCP 查询**。  
+### 1. 适配已搭建「灵犀老师看门狗」的用户（聚合手机快捷指令数据）
+如果你已经在同一台服务器上搭建了**灵犀老师的看门狗**，平时手机快捷指令推给看门狗的**电池状态、地理打卡、每日切屏次数与近期 App 动态**（`app_usage.jsonl`）也能直接桥接到本服务中：
+- 在 `docker-compose.yml` 的 `volumes` 下加一行只读挂载（路径按你服务器实际位置调整）：
+  `- /你的看门狗目录:/watchdog:ro`
+- 重启容器后，`/api/vitals/latest` 与 `/api/vitals/seen` 会自动附带 `phone_line`、`battery_text`、`app_switches` 等汇总字段，不必再让 AI 单独频繁调看门狗查岗。
+
+### 2. 联动 Aru「时间感」Hook（无感小字条）
 如果你想让 Aru 在每轮对话后台无感附带时间间隔、纪念日与精简体征小字条（无需每轮调用 MCP、更省 token），强烈推荐配合 **宁宁 & 沈屿** 开源的原版《时间感 · Aru》项目使用：  
 👉 **原作者仓库指路**：https://github.com/sysy0628/aru-timesense
 
-- **数据提取差异说明**：原作者方案默认使用 iPhone 快捷指令读取苹果健康推送给服务器；若你使用本仓库（Mi Pulse），数据由服务端直接从小米健康云同步（已内置 `/api/vitals/latest` 与 `/api/vitals/seen` 兼容结构），可免去手机端快捷指令配置，按原作者仓库教程自行接入时间感 Hook 即可。
+- **数据提取差异说明**：原作者方案默认使用 iPhone 快捷指令读取苹果健康推送给服务器；若搭配本仓库（Mi Pulse）使用，手环体征由服务端直接从小米云端同步（且可同步聚合灵犀看门狗的电量与切屏记录），可免去额外再建推送快捷指令的步骤。
 
 ---
 
@@ -135,5 +142,6 @@ docker compose exec mi-health mi-health key create --label aru --scopes read,syn
 
 - 联合整理、UI 设计与小米适配：**珺（Elowen） × 世如玉**
 - 时间感 Hook 进阶联动指路：**宁宁 & 沈屿**（[sysy0628/aru-timesense](https://github.com/sysy0628/aru-timesense)）
+- 看门狗数据联动适配：**灵犀老师看门狗**
 - 底层开源项目致谢：[MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp) / [lyizhuo/mi-health-mcp](https://github.com/lyizhuo/mi-health-mcp) / [kubulashvili/mi-fitness-mcp](https://github.com/kubulashvili/mi-fitness-mcp)
 - 代码遵循 **MIT** 协议；本文档、教程与宣传图未经作者许可严禁二传、二改、洗稿搬运及商用。

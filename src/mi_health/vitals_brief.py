@@ -1,8 +1,12 @@
-"""Compact vitals & one-shot sleep brief for Aru local timesense hook."""
+"""Compact vitals, one-shot sleep, and optional watchdog phone brief for Aru hooks."""
 
 from __future__ import annotations
 
+import json
+import os
+from collections import Counter
 from datetime import UTC, datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
 from mi_health.credentials import CredentialStore
@@ -12,6 +16,11 @@ from mi_health.services import QueryService
 
 CN_TZ = timezone(timedelta(hours=8))
 SEEN_SLEEP_KEY = "timesense_last_seen_sleep_id"
+WATCHDOG_DIR = Path(os.environ.get("MI_HEALTH_WATCHDOG_DIR", "/watchdog"))
+IGNORE_APPS = {
+    "语音对讲", "AI伴侣回复", "看门狗训话", "电池状态",
+    "地理打卡", "清算完成", "AI制裁",
+}
 
 
 def _fmt_hm(iso_str: str | None) -> str:
@@ -64,10 +73,90 @@ def _summarize_sleep(row: dict[str, Any]) -> str:
     return f"{tag}{start_s} 睡着 → {end_hm} 醒，实际睡了 {_fmt_dur(asleep)}{extra}"
 
 
+def _read_watchdog_summary(now_cn: datetime) -> dict[str, Any]:
+    usage_file = WATCHDOG_DIR / "app_usage.jsonl"
+    if not usage_file.is_file():
+        return {}
+
+    logical_day_start = (now_cn - timedelta(hours=5)).replace(hour=5, minute=0, second=0, microsecond=0)
+    battery_text = None
+    battery_at = None
+    geo_text = None
+    app_events: list[tuple[datetime, str]] = []
+
+    try:
+        with usage_file.open("r", encoding="utf-8", errors="ignore") as f:
+            lines = f.readlines()[-1200:]
+    except Exception:
+        return {}
+
+    for raw in lines:
+        raw = raw.strip()
+        if not raw:
+            continue
+        try:
+            rec = json.loads(raw)
+        except Exception:
+            continue
+        iso = rec.get("iso")
+        app = rec.get("app")
+        if not iso or not app:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(iso).replace("Z", "+00:00")).astimezone(CN_TZ)
+        except Exception:
+            continue
+
+        if (now_cn - dt).total_seconds() <= 24 * 3600:
+            if app == "电池状态" and rec.get("text"):
+                battery_text = str(rec["text"]).strip()
+                battery_at = dt.strftime("%H:%M")
+            elif app == "地理打卡" and rec.get("text"):
+                geo_text = str(rec["text"]).strip()
+
+        if dt >= logical_day_start and app not in IGNORE_APPS:
+            app_events.append((dt, str(app).strip()))
+
+    switches = len(app_events)
+    top_counts = Counter(a for _, a in app_events).most_common(4)
+    top_str = "、".join(f"{name}({cnt}次)" for name, cnt in top_counts) if top_counts else None
+
+    trail: list[str] = []
+    for dt, name in app_events:
+        hm_s = dt.strftime("%H:%M")
+        if not trail or trail[-1].split(" ")[-1] != name:
+            trail.append(f"{hm_s} {name}")
+    recent_trail = " → ".join(trail[-4:]) if trail else None
+
+    parts = []
+    if battery_text:
+        parts.append(f"🔋 {battery_text}" + (f"({battery_at})" if battery_at else ""))
+    if geo_text:
+        parts.append(f"📍 {geo_text}")
+    if switches > 0:
+        seg = f"📲 今日切屏 {switches} 次"
+        if top_str:
+            seg += f"（{top_str}）"
+        parts.append(seg)
+    if recent_trail:
+        parts.append(f"最近：{recent_trail}")
+
+    return {
+        "battery_text": battery_text,
+        "battery_at": battery_at,
+        "geo_text": geo_text,
+        "app_switches": switches,
+        "app_top": top_str,
+        "app_recent": recent_trail,
+        "phone_line": "　".join(parts) if parts else None,
+    }
+
+
 def build_vitals_brief(
     service: QueryService, db: Database, store: CredentialStore, mark_seen: bool = False
 ) -> dict[str, Any]:
     now_cn = datetime.now(CN_TZ)
+    now_cutoff = now_cn + timedelta(minutes=5)
     today = now_cn.date().isoformat()
     start_3d = (now_cn.date() - timedelta(days=3)).isoformat()
 
@@ -81,7 +170,17 @@ def build_vitals_brief(
     steps = int(today_sum["steps"]) if today_sum and today_sum.get("steps") is not None else None
     energy = int(round(today_sum["active_kcal"])) if today_sum and today_sum.get("active_kcal") is not None else None
 
-    hr_rows = db.query_heart_rate(uid, start_3d, today, None, 2000)
+    raw_hr = db.query_heart_rate(uid, start_3d, today, None, 2000)
+    hr_rows = []
+    for r in raw_hr:
+        ts = r.get("timestamp")
+        try:
+            dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00")).astimezone(CN_TZ)
+            if dt <= now_cutoff and r.get("bpm"):
+                hr_rows.append(r)
+        except Exception:
+            continue
+
     latest_hr = hr_rows[-1] if hr_rows else None
     heart = int(latest_hr["bpm"]) if latest_hr and latest_hr.get("bpm") is not None else None
     heart_at = _fmt_hm(latest_hr.get("timestamp")) if latest_hr else None
@@ -126,6 +225,8 @@ def build_vitals_brief(
         except Exception:
             pass
 
+    wd = _read_watchdog_summary(now_cn)
+
     return {
         "at": synced_at_ms,
         "steps": steps,
@@ -142,4 +243,5 @@ def build_vitals_brief(
         "cycle_phase": cycle_phase,
         "cycle_day": cycle_day,
         "days_until_next": days_until_next,
+        **wd,
     }
