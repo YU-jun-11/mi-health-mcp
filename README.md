@@ -1,10 +1,18 @@
 > **联合整理与改造署名：珺（Elowen） × 世如玉**  
 > **上游致谢**：本项目后端基于 MIT 开源项目 [MarceloJesse/mi-health-mcp](https://github.com/MarceloJesse/mi-health-mcp) 增强改造。  
-> **版权声明**：本项目新增的中文教程文档、宣传视觉与前端原创 Bento UI 设计由 **珺（Elowen）× 世如玉** 联合制作，**未经许可严禁对文档、教程及宣传图进行二传、二改、洗稿搬运或商用**（代码部分遵循 MIT 协议，须保留原作者及上游署名）。
+> **版权声明**：本项目新增的中文教程文档、宣传视觉、架构示意图与前端原创 Bento UI 设计由 **珺（Elowen）× 世如玉** 联合制作，**未经许可严禁对文档、教程及宣传图进行二传、二改、洗稿搬运或商用**（代码部分遵循 MIT 协议，须保留原作者及上游署名）。
 
 # Mi Pulse · 小米运动健康 MCP 私人看板
 
 > 把你的小米手环 / 手表云端数据（单次心率、睡眠分期与 HRV、压力、血氧、步数、生理周期）同步到自己的服务器，**无需在手机配置快捷指令**，自带 **100% 原创日夜双色 Bento 网页看板 + 15 个标准 MCP 工具**，轻松接入 **Aru / Claude / Cursor / Meta Muse** 等 AI 客户端。
+
+## 📸 原创 Bento 面板预览（日夜双色）
+
+![Mi Pulse 原创日夜双色 Bento 健康看板](https://shot.elowensry.top/a28564c83c6fc10f/mi-pulse-bento-preview.png)
+
+## 🧩 生态联动示意图（小米云端 × 灵犀看门狗 × 时间感 Hook）
+
+![Mi Pulse × 灵犀看门狗 × 时间感 Hook 联动架构图](https://shot.elowensry.top/a28564c83c6fc10f/mi-pulse-ecosystem-arch.png)
 
 ---
 
